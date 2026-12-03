@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#102a43">
+  <title>SHIFTWISE | Sign in</title>
+  <style>
+    :root { color-scheme: light; --navy:#102a43; --teal:#0f766e; --muted:#62748a; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; font-family:Arial, sans-serif; background:#f2f6fa; color:#172b4d; display:grid; place-items:center; padding:22px; }
+    .card { width:100%; max-width:420px; background:#fff; border-radius:22px; padding:28px 24px; box-shadow:0 12px 36px rgba(16,42,67,.10); }
+    .brand { color:var(--navy); font-size:28px; font-weight:800; letter-spacing:1.5px; }
+    .tag { color:var(--muted); margin:7px 0 26px; font-size:14px; }
+    label { display:block; font-size:13px; font-weight:700; margin:16px 0 7px; }
+    input { width:100%; border:1px solid #cbd5e1; border-radius:11px; padding:14px; font-size:16px; background:#fff; }
+    input:focus { outline:2px solid #99d5cf; border-color:var(--teal); }
+    button { width:100%; border:0; border-radius:11px; padding:15px; font-size:16px; font-weight:700; cursor:pointer; margin-top:20px; background:var(--teal); color:#fff; }
+    button:disabled { opacity:.6; cursor:wait; }
+    .message { margin-top:16px; font-size:14px; line-height:1.45; color:#b42318; }
+    .message.ok { color:#087443; }
+    .hidden { display:none; }
+    .panel { margin-top:22px; padding:18px; background:#f2f8f7; border-radius:14px; }
+    .panel h2 { margin:0 0 8px; font-size:20px; }
+    .muted { color:var(--muted); font-size:14px; line-height:1.5; }
+    .signout { background:var(--navy); }
+    .store { display:inline-block; padding:5px 9px; border-radius:20px; background:#dff4f0; color:#075e58; font-size:12px; font-weight:700; }
+    footer { margin-top:22px; color:#8291a3; font-size:11px; text-align:center; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand">SHIFTWISE</div>
+    <div class="tag">Smart Shift Endorsement &amp; Task Monitoring</div>
+
+    <section id="loginView">
+      <span class="store">STORE 4531</span>
+      <h2>Welcome back</h2>
+      <p class="muted">Sign in using your authorized SHIFTWISE account.</p>
+      <form id="loginForm">
+        <label for="email">Email address</label>
+        <input id="email" type="email" autocomplete="username" placeholder="name@example.com" required>
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+        <button id="loginButton" type="submit">Sign in</button>
+      </form>
+      <div id="loginMessage" class="message" role="alert"></div>
+    </section>
+
+    <section id="dashboardView" class="hidden">
+      <span class="store">STORE 4531</span>
+      <div class="panel">
+        <h2 id="welcomeTitle">Welcome</h2>
+        <p id="roleText" class="muted"></p>
+        <p class="muted">Your account is authenticated. Task dashboards and workflows will be connected in the next development step.</p>
+      </div>
+      <button id="signOutButton" class="signout" type="button">Sign out</button>
+    </section>
+    <footer>SHIFTWISE MVP · Store 4531</footer>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+    import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAolU4Ct6DJCazW5zGzx4bCXbk4kXxBzx8",
+      authDomain: "shiftwise-4531.firebaseapp.com",
+      projectId: "shiftwise-4531",
+      storageBucket: "shiftwise-4531.firebasestorage.app",
+      messagingSenderId: "559030434549",
+      appId: "1:559030434549:web:a5e120be44a897f54723bc",
+      measurementId: "G-XTCGTC6PT9"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const loginView = document.getElementById("loginView");
+    const dashboardView = document.getElementById("dashboardView");
+    const loginForm = document.getElementById("loginForm");
+    const loginButton = document.getElementById("loginButton");
+    const loginMessage = document.getElementById("loginMessage");
+
+    function showMessage(message, success = false) {
+      loginMessage.textContent = message;
+      loginMessage.className = success ? "message ok" : "message";
+    }
+
+    function friendlyError(error) {
+      const code = error?.code || "";
+      if (code.includes("invalid-credential") || code.includes("wrong-password") || code.includes("user-not-found")) return "Incorrect email or password.";
+      if (code.includes("too-many-requests")) return "Too many attempts. Please wait and try again.";
+      if (code.includes("network-request-failed")) return "Network problem. Check your internet connection.";
+      return "Unable to sign in. Please check your details or contact the SHIFTWISE administrator.";
+    }
+
+    async function loadProfile(user) {
+      const profileRef = doc(db, "users", user.uid);
+      const profileSnap = await getDoc(profileRef);
+      if (!profileSnap.exists()) throw new Error("PROFILE_MISSING");
+      const profile = profileSnap.data();
+      if (profile.status !== "ACTIVE") throw new Error("ACCOUNT_INACTIVE");
+      if (profile.store_id !== "4531") throw new Error("WRONG_STORE");
+      const allowedRoles = ["OMT", "STORE_MANAGER", "CLERK"];
+      if (!allowedRoles.includes(profile.role)) throw new Error("INVALID_ROLE");
+      return profile;
+    }
+
+    function showDashboard(profile, user) {
+      loginView.classList.add("hidden");
+      dashboardView.classList.remove("hidden");
+      document.getElementById("welcomeTitle").textContent = `Hello, ${profile.full_name || user.email}`;
+      document.getElementById("roleText").textContent = `Role: ${profile.role.replace("_", " ")} · Store ${profile.store_id}`;
+    }
+
+    loginForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      loginButton.disabled = true;
+      loginButton.textContent = "Signing in…";
+      showMessage("");
+      try {
+        const email = document.getElementById("email").value.trim();
+        const password = document.getElementById("password").value;
+        const result = await signInWithEmailAndPassword(auth, email, password);
+        const profile = await loadProfile(result.user);
+        showDashboard(profile, result.user);
+      } catch (error) {
+        if (error.message === "PROFILE_MISSING") showMessage("Your account profile is not registered. Contact the SHIFTWISE administrator.");
+        else if (error.message === "ACCOUNT_INACTIVE") showMessage("Your SHIFTWISE account is inactive. Contact the administrator.");
+        else if (error.message === "WRONG_STORE") showMessage("This account is not assigned to Store 4531.");
+        else if (error.message === "INVALID_ROLE") showMessage("Your account has an invalid role. Contact the administrator.");
+        else showMessage(friendlyError(error));
+        if (auth.currentUser) await signOut(auth);
+      } finally {
+        loginButton.disabled = false;
+        loginButton.textContent = "Sign in";
+      }
+    });
+
+    document.getElementById("signOutButton").addEventListener("click", () => signOut(auth));
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        loginView.classList.remove("hidden");
+        dashboardView.classList.add("hidden");
+        return;
+      }
+      try {
+        const profile = await loadProfile(user);
+        showDashboard(profile, user);
+      } catch (_) {
+        await signOut(auth);
+        showMessage("Your account does not have an active Store 4531 profile. Contact the administrator.");
+      }
+    });
+  </script>
+</body>
+</html>
